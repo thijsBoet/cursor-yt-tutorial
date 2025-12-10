@@ -53,31 +53,44 @@ const MemeGenerator = () => {
 
   // Helper function to wrap text within a maximum width
   const wrapText = (ctx, text, maxWidth, fontSize) => {
-    const words = text.split(' ')
-    const lines = []
-    let currentLine = words[0]
-
     ctx.font = `bold ${fontSize}px Impact, Arial Black, sans-serif`
     
-    for (let i = 1; i < words.length; i++) {
-      const word = words[i]
-      const testLine = currentLine + ' ' + word
-      const metrics = ctx.measureText(testLine)
-      const testWidth = metrics.width
-      
-      if (testWidth > maxWidth && currentLine.length > 0) {
-        lines.push(currentLine)
-        currentLine = word
-      } else {
-        currentLine = testLine
+    // Split by newlines first to preserve user's line breaks
+    const paragraphs = text.split('\n')
+    const lines = []
+    
+    paragraphs.forEach((paragraph) => {
+      if (paragraph.trim() === '') {
+        lines.push('')
+        return
       }
-    }
-    lines.push(currentLine)
+      
+      const words = paragraph.split(' ')
+      let currentLine = words[0] || ''
+
+      for (let i = 1; i < words.length; i++) {
+        const word = words[i]
+        const testLine = currentLine + ' ' + word
+        const metrics = ctx.measureText(testLine)
+        const testWidth = metrics.width
+        
+        if (testWidth > maxWidth && currentLine.length > 0) {
+          lines.push(currentLine)
+          currentLine = word
+        } else {
+          currentLine = testLine
+        }
+      }
+      if (currentLine.length > 0) {
+        lines.push(currentLine)
+      }
+    })
+    
     return lines
   }
 
   // Helper function to draw wrapped text
-  const drawWrappedText = (ctx, text, x, y, fontSize, color, maxWidth) => {
+  const drawWrappedText = (ctx, text, x, y, fontSize, color, maxWidth, imageTop, imageBottom) => {
     ctx.save()
     ctx.font = `bold ${fontSize}px Impact, Arial Black, sans-serif`
     ctx.textAlign = 'center'
@@ -86,10 +99,27 @@ const MemeGenerator = () => {
     const lines = wrapText(ctx, text, maxWidth, fontSize)
     const lineHeight = fontSize * 1.2
     const totalHeight = lines.length * lineHeight
-    const startY = y - (totalHeight / 2) + (lineHeight / 2)
+    
+    // Calculate start position, ensuring text stays within image bounds
+    let startY
+    if (y < imageTop + imageBottom / 2) {
+      // Top text - start from top of image area
+      startY = imageTop + fontSize / 2 + 20
+    } else {
+      // Bottom text - end at bottom of image area
+      startY = imageBottom - totalHeight - fontSize / 2 - 20
+    }
+    
+    // Ensure text doesn't go outside image bounds
+    startY = Math.max(imageTop + fontSize / 2 + 10, Math.min(startY, imageBottom - totalHeight - fontSize / 2 - 10))
 
     lines.forEach((line, index) => {
       const lineY = startY + (index * lineHeight)
+      
+      // Skip lines that would be outside image bounds
+      if (lineY < imageTop - fontSize / 2 || lineY > imageBottom + fontSize / 2) {
+        return
+      }
       
       // Draw black stroke (thick border)
       ctx.strokeStyle = '#000000'
@@ -154,6 +184,8 @@ const MemeGenerator = () => {
     
     // Calculate max width for text wrapping (80% of image width with padding)
     const maxTextWidth = tempCanvas.width * 0.8
+    const imageTop = 0
+    const imageBottom = tempCanvas.height
 
     // Draw top text with wrapping
     if (topText.trim()) {
@@ -164,7 +196,9 @@ const MemeGenerator = () => {
         tempFontSize / 2 + 20 * scale,
         tempFontSize,
         textColor,
-        maxTextWidth
+        maxTextWidth,
+        imageTop,
+        imageBottom
       )
     }
 
@@ -177,7 +211,9 @@ const MemeGenerator = () => {
         tempCanvas.height - tempFontSize / 2 - 20 * scale,
         tempFontSize,
         textColor,
-        maxTextWidth
+        maxTextWidth,
+        imageTop,
+        imageBottom
       )
     }
 
@@ -239,6 +275,8 @@ const MemeGenerator = () => {
 
     // Calculate max width for text wrapping (80% of drawn image width with padding)
     const maxTextWidth = drawWidth * 0.8
+    const imageTop = offsetY
+    const imageBottom = offsetY + drawHeight
 
     // Draw top text with wrapping
     if (topText.trim()) {
@@ -249,7 +287,9 @@ const MemeGenerator = () => {
         offsetY + fontSize / 2 + 20,
         fontSize,
         textColor,
-        maxTextWidth
+        maxTextWidth,
+        imageTop,
+        imageBottom
       )
     }
 
@@ -262,7 +302,9 @@ const MemeGenerator = () => {
         offsetY + drawHeight - fontSize / 2 - 20,
         fontSize,
         textColor,
-        maxTextWidth
+        maxTextWidth,
+        imageTop,
+        imageBottom
       )
     }
   }, [image, topText, bottomText, fontSize, textColor])
@@ -319,7 +361,7 @@ const MemeGenerator = () => {
               justifyContent: 'center',
             }}
           >
-            <Box sx={{ position: 'relative', width: '100%' }}>
+            <Box sx={{ position: 'relative', width: '100%', display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
               {!image && (
                 <Paper
                   sx={{
@@ -348,6 +390,7 @@ const MemeGenerator = () => {
                   height: 'auto',
                   borderRadius: '12px',
                   display: image ? 'block' : 'none',
+                  margin: '0 auto',
                 }}
               />
             </Box>
@@ -442,6 +485,8 @@ const MemeGenerator = () => {
                     label="Top Text"
                     variant="outlined"
                     fullWidth
+                    multiline
+                    rows={3}
                     value={topText}
                     onChange={(e) => setTopText(e.target.value)}
                     placeholder="Enter top text..."
@@ -450,6 +495,8 @@ const MemeGenerator = () => {
                     label="Bottom Text"
                     variant="outlined"
                     fullWidth
+                    multiline
+                    rows={3}
                     value={bottomText}
                     onChange={(e) => setBottomText(e.target.value)}
                     placeholder="Enter bottom text..."
